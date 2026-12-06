@@ -122,7 +122,8 @@ export function allocateTokenAmounts(distro, total, decimals) {
     });
 
   const recipients = shares.filter((share) => share.tokenAmount > 0n);
-  return { recipients, skippedCount: shares.length - recipients.length };
+  const skipped = shares.filter((share) => share.tokenAmount === 0n);
+  return { recipients, skipped, skippedCount: skipped.length };
 }
 
 /** The minimum satoshis required to cover dust on every output, matching the CLI's rough check. */
@@ -150,7 +151,7 @@ export async function prepareDistributionTransaction({
   distro,
   decimals,
 }) {
-  const { recipients, skippedCount } = allocateTokenAmounts(
+  const { recipients, skipped, skippedCount } = allocateTokenAmounts(
     distro.slice(0, distroCount),
     tokenInput.token.amount,
     decimals,
@@ -226,6 +227,14 @@ export async function prepareDistributionTransaction({
     distributedTokens,
     recipientCount,
     skippedCount,
+    // Per-recipient breakdown for the downloadable report: exactly what each
+    // output carries on-chain, plus who was left out for rounding to zero.
+    recipients: recipients.map(({ folder, tokenAmount }, index) => ({
+      folder,
+      address: recipientAddresses[index],
+      tokenAmount,
+    })),
+    skipped: skipped.map(({ folder }) => ({ folder })),
   };
 }
 

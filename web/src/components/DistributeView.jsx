@@ -16,6 +16,13 @@ import ErrorNotice from './ErrorNotice.jsx';
 import ConfirmSendDialog from './ConfirmSendDialog.jsx';
 import { formatNumber, satoshisToBch } from '../lib/format.js';
 import { explorerTxUrl } from '../lib/network.js';
+import {
+  buildDistributionReport,
+  distributionReportToCsv,
+  distributionReportToJson,
+  distributionReportFileName,
+  downloadTextFile,
+} from '../lib/distroReport.js';
 
 /**
  * Workflow 2: the amount is derived entirely from the CashToken UTXO sitting
@@ -44,6 +51,7 @@ export default function DistributeView() {
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState(null);
   const [sendResult, setSendResult] = useState(null);
+  const [broadcastAt, setBroadcastAt] = useState(null);
 
   const loadWalletInputs = useCallback(async () => {
     if (!wallet) return;
@@ -116,6 +124,7 @@ export default function DistributeView() {
     try {
       const result = await sendDistributionTransaction(prepared.transaction);
       setSendResult(result);
+      setBroadcastAt(new Date());
       setConfirmOpen(false);
     } catch (err) {
       setSendError(err);
@@ -125,12 +134,51 @@ export default function DistributeView() {
     }
   }
 
+  function handleDownloadReport(format) {
+    const distroReport = buildDistributionReport({
+      apiResponse: report,
+      prepared,
+      range: lastRange,
+      wallet,
+      tokenCategory: walletInputs.tokenInput.token.category,
+      tokenDecimals: settings.tokenDecimals,
+      sent: sendResult ? { txid: sendResult.txid, broadcastAt } : undefined,
+    });
+    if (format === 'csv') {
+      downloadTextFile(
+        distributionReportFileName(distroReport, 'csv'),
+        distributionReportToCsv(distroReport),
+        'text/csv;charset=utf-8',
+      );
+    } else {
+      downloadTextFile(
+        distributionReportFileName(distroReport, 'json'),
+        distributionReportToJson(distroReport),
+        'application/json',
+      );
+    }
+  }
+
+  function renderDownloadButtons(label) {
+    return (
+      <>
+        <button type="button" className="button button--secondary" onClick={() => handleDownloadReport('csv')}>
+          {label} (CSV)
+        </button>
+        <button type="button" className="button button--secondary" onClick={() => handleDownloadReport('json')}>
+          {label} (JSON)
+        </button>
+      </>
+    );
+  }
+
   function handleReset() {
     setReport(null);
     setLastRange(null);
     setPrepared(null);
     setPrepareError(null);
     setSendResult(null);
+    setBroadcastAt(null);
     setSendError(null);
     loadWalletInputs();
   }
@@ -282,6 +330,7 @@ export default function DistributeView() {
             >
               Copy raw transaction hex
             </button>
+            {renderDownloadButtons('Download draft report')}
           </div>
           <ErrorNotice error={sendError} onRetry={() => setConfirmOpen(true)} />
         </div>
@@ -299,6 +348,7 @@ export default function DistributeView() {
             </a>
           )}
           <div className="button-row">
+            {renderDownloadButtons('Download report')}
             <button type="button" className="button button--secondary" onClick={handleReset}>
               Start another distribution
             </button>
